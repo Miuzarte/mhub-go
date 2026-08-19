@@ -1,0 +1,8 @@
+*.exe
+
+AGENTS.md
+dist/
+schema/
+
+macros/
+scripts/
