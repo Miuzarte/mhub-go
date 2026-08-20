@@ -3,6 +3,7 @@ package mhub
 import (
 	"bufio"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"net"
 	"sync"
@@ -17,15 +18,15 @@ const remoteExtraInfo = 0x474F4356
 // remoteMsg 是远程控制指令, 换行分隔 JSON, 字段按指令类型复用
 type remoteMsg struct {
 	T      string          `json:"t"`
-	Dx     int32           `json:"dx,omitempty"`
-	Dy     int32           `json:"dy,omitempty"`
-	Mark   bool            `json:"mark,omitempty"`
-	B      int             `json:"b,omitempty"`
-	Down   bool            `json:"down,omitempty"`
-	Clicks int32           `json:"clicks,omitempty"`
-	Key    string          `json:"key,omitempty"`
-	Value  json.RawMessage `json:"value,omitempty"`
-	Expr   string          `json:"expr,omitempty"`
+	Dx     int32           `json:"dx,omitzero"`
+	Dy     int32           `json:"dy,omitzero"`
+	Mark   bool            `json:"mark,omitzero"`
+	B      int             `json:"b,omitzero"`
+	Down   bool            `json:"down,omitzero"`
+	Clicks int32           `json:"clicks,omitzero"`
+	Key    string          `json:"key,omitzero"`
+	Value  json.RawMessage `json:"value,omitzero"`
+	Expr   string          `json:"expr,omitzero"`
 }
 
 // RemoteServer 接收外部程序 (如 GoCVStreamer) 的鼠标注入指令:
@@ -117,7 +118,7 @@ func (s *RemoteServer) handleConn(conn net.Conn) {
 			continue
 		}
 		var msg remoteMsg
-		if err := json.Unmarshal(line, &msg); err != nil {
+		if err := jsonv2.Unmarshal(line, &msg); err != nil {
 			s.r.log.Debug().Str("remote", remote).Err(err).Msg("remote: bad message")
 			continue
 		}
@@ -153,7 +154,7 @@ func (s *RemoteServer) dispatch(conn net.Conn, msg remoteMsg) error {
 			return fmt.Errorf("remote: state missing key")
 		}
 		var v any
-		if err := json.Unmarshal(msg.Value, &v); err != nil {
+		if err := jsonv2.Unmarshal(msg.Value, &v); err != nil {
 			return fmt.Errorf("remote: state value: %w", err)
 		}
 		return s.r.InjectState(msg.Key, v)
@@ -168,7 +169,7 @@ func (s *RemoteServer) dispatch(conn net.Conn, msg remoteMsg) error {
 }
 
 func (s *RemoteServer) write(conn net.Conn, msg remoteMsg) error {
-	data, err := json.Marshal(msg)
+	data, err := jsonv2.Marshal(msg)
 	if err != nil {
 		return err
 	}

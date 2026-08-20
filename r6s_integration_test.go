@@ -68,14 +68,14 @@ func TestR6SFullAutoIntegration(t *testing.T) {
 	r, _ := newR6STestRuntime(t, nil)
 	si := loadR6S(t, r)
 
-	if err := r.InjectState("weapon_type", "full"); err != nil {
-		t.Fatalf("InjectState weapon_type: %v", err)
+	if err := r.InjectState("WeaponType", "full"); err != nil {
+		t.Fatalf("InjectState WeaponType: %v", err)
 	}
-	if err := r.InjectState("FAspeed", 1.2); err != nil {
-		t.Fatalf("InjectState FAspeed: %v", err)
+	if err := r.InjectState("FaSpeed", 1.2); err != nil {
+		t.Fatalf("InjectState FaSpeed: %v", err)
 	}
-	if err := r.InjectState("FAfrac", 3); err != nil {
-		t.Fatalf("InjectState FAfrac: %v", err)
+	if err := r.InjectState("FaFrac", 3); err != nil {
+		t.Fatalf("InjectState FaFrac: %v", err)
 	}
 	time.Sleep(50 * time.Millisecond)
 
@@ -91,7 +91,7 @@ func TestR6SFullAutoIntegration(t *testing.T) {
 }
 
 // TestR6SStateInjectionUndefinedVar 验证注入的 key 在脚本里存在
-// (复现 "undefined: weapon_type": 变量名必须与注入 key 一致)
+// (复现 "undefined: WeaponType": 变量名必须与注入 key 一致)
 func TestR6SStateInjectionUndefinedVar(t *testing.T) {
 	r, _ := newR6STestRuntime(t, nil)
 	si := loadR6S(t, r)
@@ -101,11 +101,11 @@ func TestR6SStateInjectionUndefinedVar(t *testing.T) {
 		key   string
 		value any
 	}{
-		{"weapon_type", "full"},
-		{"FAspeed", 1.2},
-		{"FAfrac", 3},
-		{"SAspeed", 0.8},
-		{"SAfrac", 2},
+		{"WeaponType", "full"},
+		{"FaSpeed", 1.2},
+		{"FaFrac", 3},
+		{"SaSpeed", 0.8},
+		{"SaFrac", 2},
 	}
 	for _, k := range keys {
 		if err := r.InjectState(k.key, k.value); err != nil {
@@ -135,10 +135,10 @@ func TestR6SSemiAutoIntegration(t *testing.T) {
 	r, _ := newR6STestRuntime(t, nil)
 	si := loadR6S(t, r)
 
-	if err := r.InjectState("weapon_type", "semi"); err != nil {
+	if err := r.InjectState("WeaponType", "semi"); err != nil {
 		t.Fatalf("InjectState: %v", err)
 	}
-	if err := r.InjectState("SAspeed", 0.8); err != nil {
+	if err := r.InjectState("SaSpeed", 0.8); err != nil {
 		t.Fatalf("InjectState: %v", err)
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -165,10 +165,10 @@ func TestR6SSemiAutoReleaseLeftOnStop(t *testing.T) {
 	r.keys = ks
 	si := loadR6S(t, r)
 
-	if err := r.InjectState("weapon_type", "semi"); err != nil {
+	if err := r.InjectState("WeaponType", "semi"); err != nil {
 		t.Fatalf("InjectState: %v", err)
 	}
-	if err := r.InjectState("SAspeed", 0.8); err != nil {
+	if err := r.InjectState("SaSpeed", 0.8); err != nil {
 		t.Fatalf("InjectState: %v", err)
 	}
 	time.Sleep(50 * time.Millisecond)

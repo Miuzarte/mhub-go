@@ -1,7 +1,7 @@
 package mhub
 
 import (
-	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -23,7 +23,9 @@ func loadConfigFile(path string) (Config, error) {
 	if err != nil {
 		return cfg, fmt.Errorf("read config %s: %w", path, err)
 	}
-	if err := json.Unmarshal(data, &cfg); err != nil {
+	// v2 默认区分大小写匹配字段名, v1 不区分; 配置文件由用户编辑,
+	// 加 MatchCaseInsensitiveNames 保持 v1 的宽容行为
+	if err := jsonv2.Unmarshal(data, &cfg, jsonv2.MatchCaseInsensitiveNames(true)); err != nil {
 		return cfg, fmt.Errorf("parse config %s: %w", path, err)
 	}
 	return cfg, nil

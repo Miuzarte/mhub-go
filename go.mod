@@ -1,6 +1,6 @@
 module github.com/Miuzarte/mhub-go
 
-go 1.26.5
+go 1.27.0
 
 require (
 	github.com/Miuzarte/mhub-logi v0.0.0-00010101000000-000000000000
