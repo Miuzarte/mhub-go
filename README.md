@@ -218,13 +218,15 @@ func init() {
 |---|---|
 | 鼠标事件 | `EnablePrimaryMouseButtonEvents`、`IsMouseButtonPressed(1..5)`（`>5` 由设备扩展提供）、`PressMouseButton`、`ReleaseMouseButton`、`PressAndReleaseMouseButton` |
 | 鼠标移动 | `MoveMouseRelative`、`MoveMouseTo`（0..65535 归一化）、`MoveMouseToVirtual`、`MoveMouseWheel`（格数）、`GetMousePosition`（归一化坐标） |
-| 键盘 | `PressKey` / `ReleaseKey` / `PressAndReleaseKey`（键名或数字 scancode，可变参数）、`PressKeyCode` / `ReleaseKeyCode`（VK）、`IsModifierPressed`、`IsKeyLockOn` |
+| 键盘 | `PressKey` / `ReleaseKey` / `PressAndReleaseKey`（VK 键码，可变参数）、`IsModifierPressed` / `IsKeyLockOn`（VK 键码）；键码用 `VK_*` 常量（完整 Windows 虚拟键码表） |
+| 热键 | `RegisterHotkey(mods, key, fn)`：`mods` 用 `MOD_ALT`/`MOD_CONTROL`/`MOD_SHIFT`/`MOD_WIN` 组合，`key` 用 `VK_*` 键码（如 `RegisterHotkey(MOD_ALT, VK_UP, fn)`），脚本停用自动注销 |
 | 宏 | `RegisterMacro`、`StartMacro`、`StopMacro`、`ToggleMacro`、`IsMacroRunning` |
 | 工具 | `Sleep`、`SleepCtx`、`GetRunningTime`、`GetDate`、`OutputLogMessage`（printf 风格）、`OutputDebugMessage`、`ClearLog`、`ZeroLog`、`GetMKeyState`、`SetMKeyState` |
-| 轮询频率 | `GetTickrate`、`SetTickrate(1..2000)`；脚本/宏可用 `1000/GetTickrate()` 计算 sleep，配置也支持 `"tickrate"` |
+| 轮询频率 | `GetTickrate`、`SetTickrate(>=1, 无上限)`；脚本/宏可用 `1000/GetTickrate()` 计算 sleep，配置也支持 `"tickrate"` |
 | no-op 镜像 | `OutputLCDMessage`、`ClearLCD`、`SetBacklightColor/Blinking/Timeout`、`SetMouseDPITable/Index`、`SetSteeringWheelProperty`、`SetMouseSpeed/GetMouseSpeed/Increment/Decrement` |
 
-标准鼠标按钮 1..5（左/右/中/后退/前进）以 250Hz 轮询 `GetAsyncKeyState` 检测边沿；
+标准鼠标按钮 1..5（左/右/中/后退/前进）以 250Hz 默认轮询 `GetAsyncKeyState` 检测边沿
+（`SetTickrate` 可调，高回报率鼠标可调高以缩短检测窗口，代价是 CPU）；
 侧键事件来自设备扩展（罗技为 0x8110 位图 + 校准映射，见 mhub-logi）。左/右键事件默认不派发，
 需要 `EnablePrimaryMouseButtonEvents(true)` 开启（与 G Hub 一致）。
 
@@ -265,7 +267,7 @@ go build ./...
 ```
 
 单元测试覆盖：Yaegi 加载约定（缺 `NewScript`/`Init`/签名不符报错）、导入白名单、
-宏注册/Start/Stop/Toggle/重复注册、context 取消、脚本自声明绑定激活/停用、键名/按钮映射、
+宏注册/Start/Stop/Toggle/重复注册、context 取消、脚本自声明绑定激活/停用、VK 键码/按钮映射、
 fake 注入层、fake 设备扩展事件、文件变更热重载。
 
 ## 已知限制
@@ -273,6 +275,6 @@ fake 注入层、fake 设备扩展事件、文件变更热重载。
 - `GetDate("*t")` 的 Lua 表格模式不支持，返回空字符串。
 - M 键状态是进程内软件状态，不读写硬件。
 - 宏 goroutine 若不监听 `ctx.Done()`，重载只会等 1 秒后丢弃引用（作者 bug）。
-- 锁键状态由 250Hz 边沿跟踪：屏幕键盘（OSK）等非物理按键输入可能漏检；
+- 锁键状态由轮询边沿跟踪（默认 250Hz）：屏幕键盘（OSK）等非物理按键输入可能漏检；
   如需完整覆盖可后续接入 WH_KEYBOARD_LL 钩子。
 - 本机 Go 1.26 的 `-race` 运行时当前有环境问题（`0xc0000139`），race 测试待工具链正常后补跑。

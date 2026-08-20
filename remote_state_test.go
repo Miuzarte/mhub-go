@@ -157,36 +157,31 @@ func TestStateAssignExpr(t *testing.T) {
 	}
 }
 
-// TestRegisterHotkeyCombo 验证组合键解析
-func TestRegisterHotkeyCombo(t *testing.T) {
-	cases := []struct {
-		combo string
-		mods  uint32
-		vk    uint16
-		err   bool
-	}{
-		{"alt+up", modAlt | modNoRepeat, vkUP, false},
-		{"ctrl+shift+f1", modControl | modShift | modNoRepeat, vkF1, false},
-		{"alt+1", modAlt | modNoRepeat, '1', false},
-		{"up", 0, 0, true}, // 缺修饰键
-		{"alt+nosuchkey", 0, 0, true},
-		{"", 0, 0, true},
+// TestRegisterHotkeyArgs 验证 RegisterHotkey 的修饰键/键码参数与错误处理
+func TestRegisterHotkeyArgs(t *testing.T) {
+	dir := t.TempDir()
+	writeRemoteStateScript(t, dir, "hk", filepath.Join(dir, "events.log"))
+
+	r := newTestRuntime(t, Options{RootDir: dir, ScriptsDir: filepath.Join(dir, "scripts")})
+	waitFor(t, 2*time.Second, "script activated", func() bool {
+		return r.ActiveScript() == "hk"
+	})
+
+	// 组合修饰键 + VK 键码
+	if err := r.RegisterHotkey(MOD_ALT|MOD_CONTROL, VK_F1, func() {}); err != nil {
+		t.Fatalf("RegisterHotkey: %v", err)
 	}
-	for _, c := range cases {
-		mods, vk, err := parseHotkeyCombo(c.combo)
-		if c.err {
-			if err == nil {
-				t.Fatalf("parseHotkeyCombo(%q) expected error", c.combo)
-			}
-			continue
-		}
-		if err != nil {
-			t.Fatalf("parseHotkeyCombo(%q): %v", c.combo, err)
-		}
-		if mods != c.mods || vk != c.vk {
-			t.Fatalf("parseHotkeyCombo(%q) = mods=%#x vk=%#x, want mods=%#x vk=%#x",
-				c.combo, mods, vk, c.mods, c.vk)
-		}
+	// 缺少修饰键
+	if err := r.RegisterHotkey(0, VK_F1, func() {}); err == nil {
+		t.Fatal("RegisterHotkey with no modifiers should error")
+	}
+	// 键码为 0
+	if err := r.RegisterHotkey(MOD_ALT, 0, func() {}); err == nil {
+		t.Fatal("RegisterHotkey with key 0 should error")
+	}
+	// 回调为 nil
+	if err := r.RegisterHotkey(MOD_ALT, VK_F1, nil); err == nil {
+		t.Fatal("RegisterHotkey with nil callback should error")
 	}
 }
 
@@ -202,7 +197,7 @@ func TestHotkeyRegisterUnregister(t *testing.T) {
 	})
 
 	called := make(chan struct{}, 1)
-	if err := r.RegisterHotkey("alt+up", func() {
+	if err := r.RegisterHotkey(MOD_ALT, VK_UP, func() {
 		select {
 		case called <- struct{}{}:
 		default:
@@ -251,7 +246,7 @@ func TestHotkeyRemovedOnScriptStop(t *testing.T) {
 
 	// 用脚本来源注册 (解释器绑定版本的行为)
 	src := logSource{kind: "_script", name: "hk"}
-	if err := r.registerHotkey(src, "alt+down", func() {}); err != nil {
+	if err := r.registerHotkey(src, MOD_ALT, VK_DOWN, func() {}); err != nil {
 		t.Fatalf("registerHotkey: %v", err)
 	}
 	r.hotkeyMu.Lock()

@@ -19,11 +19,11 @@ func TestInjectorAPI(t *testing.T) {
 	must(t, r.MoveMouseTo(65535, 0))
 	must(t, r.MoveMouseToVirtual(0, 32767))
 	must(t, r.MoveMouseWheel(-2))
-	must(t, r.PressKey("a", 30))
-	must(t, r.ReleaseKey("lctrl"))
-	must(t, r.PressAndReleaseKey("space"))
-	must(t, r.PressKeyCode(vkRETURN))
-	must(t, r.ReleaseKeyCode(vkRETURN))
+	must(t, r.PressKey(VK_A))
+	must(t, r.ReleaseKey(VK_LCONTROL))
+	must(t, r.PressAndReleaseKey(VK_SPACE))
+	must(t, r.PressKey(VK_RETURN))
+	must(t, r.ReleaseKey(VK_RETURN))
 
 	got := strings.Join(inj.Calls(), "\n")
 	for _, want := range []string{
@@ -35,12 +35,11 @@ func TestInjectorAPI(t *testing.T) {
 		"moveTo 65535 0 v=false",
 		"moveTo 0 32767 v=true",
 		"wheel -2",
-		"keyScan 30 up=false",
-		"keyScan 30 up=false", // "a" 的 scancode 也是 0x1e=30
-		"keyScan 29 up=true",  // lctrl 0x1d=29
-		"keyScan 57 up=false",
-		"keyScan 57 up=true",
-		"keyVK 13 up=false",
+		"keyVK 65 up=false", // VK_A = 0x41
+		"keyVK 162 up=true", // VK_LCONTROL = 0xA2
+		"keyVK 32 up=false", // VK_SPACE = 0x20
+		"keyVK 32 up=true",
+		"keyVK 13 up=false", // VK_RETURN = 0x0D
 		"keyVK 13 up=true",
 	} {
 		if !strings.Contains(got, want) {
@@ -53,37 +52,37 @@ func TestKeyStateAPI(t *testing.T) {
 	ks := newFakeKeyState()
 	r := newTestRuntime(t, Options{KeyState: ks})
 
-	ks.set(vkLSHIFT, true)
-	if !r.IsModifierPressed("lshift") || !r.IsModifierPressed("shift") {
+	ks.set(VK_LSHIFT, true)
+	if !r.IsModifierPressed(VK_LSHIFT) || !r.IsModifierPressed(VK_SHIFT) {
 		t.Fatal("lshift should be pressed")
 	}
-	if r.IsModifierPressed("ralt") {
+	if r.IsModifierPressed(VK_RMENU) {
 		t.Fatal("ralt should not be pressed")
 	}
-	if r.IsModifierPressed("nonsense") {
-		t.Fatal("unknown modifier should be false")
+	if r.IsModifierPressed(0) {
+		t.Fatal("invalid vk should be false")
 	}
 
 	// 锁键状态由轮询边沿跟踪: 按下一次切换为 on
-	ks.set(vkCAPITAL, true)
-	waitFor(t, 3*time.Second, "capslock toggled on", func() bool { return r.IsKeyLockOn("capslock") })
-	ks.set(vkCAPITAL, false)
+	ks.set(VK_CAPITAL, true)
+	waitFor(t, 3*time.Second, "capslock toggled on", func() bool { return r.IsKeyLockOn(VK_CAPITAL) })
+	ks.set(VK_CAPITAL, false)
 	time.Sleep(20 * time.Millisecond)
-	if !r.IsKeyLockOn("capslock") {
+	if !r.IsKeyLockOn(VK_CAPITAL) {
 		t.Fatal("capslock should stay on after release")
 	}
-	if r.IsKeyLockOn("numlock") {
+	if r.IsKeyLockOn(VK_NUMLOCK) {
 		t.Fatal("numlock should be off")
 	}
 	// 再按一次切回 off
-	ks.set(vkCAPITAL, true)
-	waitFor(t, 3*time.Second, "capslock toggled off", func() bool { return !r.IsKeyLockOn("capslock") })
+	ks.set(VK_CAPITAL, true)
+	waitFor(t, 3*time.Second, "capslock toggled off", func() bool { return !r.IsKeyLockOn(VK_CAPITAL) })
 
-	ks.set(vkLBUTTON, true)
+	ks.set(VK_LBUTTON, true)
 	if !r.IsMouseButtonPressed(1) {
 		t.Fatal("button 1 should be pressed")
 	}
-	ks.set(vkXBUTTON2, true)
+	ks.set(VK_XBUTTON2, true)
 	if !r.IsMouseButtonPressed(5) {
 		t.Fatal("button 5 should be pressed")
 	}
@@ -103,8 +102,18 @@ func TestTickrateAPI(t *testing.T) {
 	if err := r.SetTickrate(0); err == nil {
 		t.Fatal("tickrate 0 should error")
 	}
-	if err := r.SetTickrate(2001); err == nil {
-		t.Fatal("tickrate 2001 should error")
+	// 无上限: 2001 (及更高) 应允许, 用于高回报率鼠标
+	if err := r.SetTickrate(2001); err != nil {
+		t.Fatalf("SetTickrate(2001) should succeed: %v", err)
+	}
+	if r.GetTickrate() != 2001 {
+		t.Fatalf("tickrate = %d, want 2001", r.GetTickrate())
+	}
+	if err := r.SetTickrate(8000); err != nil {
+		t.Fatalf("SetTickrate(8000) should succeed: %v", err)
+	}
+	if r.GetTickrate() != 8000 {
+		t.Fatalf("tickrate = %d, want 8000", r.GetTickrate())
 	}
 }
 
@@ -142,11 +151,11 @@ func TestMouseButtonEventDispatch(t *testing.T) {
 		return strings.Contains(readLog(t, logPath), "INIT")
 	})
 
-	ks.set(vkLBUTTON, true)
+	ks.set(VK_LBUTTON, true)
 	waitFor(t, 3*time.Second, "left press event", func() bool {
 		return strings.Contains(readLog(t, logPath), "MOUSE_BUTTON_PRESSED 1 mouse")
 	})
-	ks.set(vkLBUTTON, false)
+	ks.set(VK_LBUTTON, false)
 	waitFor(t, 3*time.Second, "left release event", func() bool {
 		return strings.Contains(readLog(t, logPath), "MOUSE_BUTTON_RELEASED 1 mouse")
 	})
@@ -186,15 +195,15 @@ func (s *Script) OnEvent(event mhub.Event, arg int, family mhub.Family) {
 		return strings.Contains(readLog(t, logPath), "PROFILE_ACTIVATED")
 	})
 
-	ks.set(vkRBUTTON, true)
-	ks.set(vkRBUTTON, false)
+	ks.set(VK_RBUTTON, true)
+	ks.set(VK_RBUTTON, false)
 	time.Sleep(50 * time.Millisecond)
 	if strings.Contains(readLog(t, logPath), "MOUSE_BUTTON") {
 		t.Fatal("button events must be gated before EnablePrimaryMouseButtonEvents")
 	}
 
 	r.EnablePrimaryMouseButtonEvents(true)
-	ks.set(vkRBUTTON, true)
+	ks.set(VK_RBUTTON, true)
 	waitFor(t, 3*time.Second, "right press after enable", func() bool {
 		return strings.Contains(readLog(t, logPath), "MOUSE_BUTTON_PRESSED 2")
 	})

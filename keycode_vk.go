@@ -1,6 +1,17 @@
 package mhub
 
-type KeyCode = int
+import "fmt"
+
+// KeyCode 是 Windows 虚拟键码 (VK), 取值见下方 VK_* 常量
+type KeyCode uint8
+
+// String 返回 VK 常量名 (如 "VK_UP"); 未定义的键码返回 "VK(0x..)" 形式
+func (k KeyCode) String() string {
+	if name := keyCodeNames[k]; name != "" {
+		return name
+	}
+	return fmt.Sprintf("VK(0x%02X)", uint8(k))
+}
 
 const (
 	VK_LBUTTON                         KeyCode = 0x01 // Left mouse button

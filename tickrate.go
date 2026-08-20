@@ -11,11 +11,11 @@ func (r *Runtime) GetTickrate() int {
 	return int(r.tickrate.Load())
 }
 
-// SetTickrate 动态调整轮询频率 (1..2000 Hz)
-// 轮询循环会在下一个 tick 使用新频率
+// SetTickrate 动态调整轮询频率 (>= minTickrate, 无上限)
+// 轮询循环会在下一个 tick 使用新频率; 调高会缩短边沿检测窗口, 代价是 CPU
 func (r *Runtime) SetTickrate(hz int) error {
-	if hz < 1 || hz > 2000 {
-		return fmt.Errorf("mhub: tickrate %d out of range (1..2000)", hz)
+	if hz < minTickrate {
+		return fmt.Errorf("mhub: tickrate %d below minimum %d", hz, minTickrate)
 	}
 	r.tickrate.Store(int64(hz))
 	r.opts.PollInterval = time.Second / time.Duration(hz)
@@ -26,7 +26,7 @@ func (r *Runtime) SetTickrate(hz int) error {
 func (r *Runtime) currentPollInterval() time.Duration {
 	hz := r.tickrate.Load()
 	if hz < 1 {
-		hz = 250
+		hz = defaultTickrate
 	}
 	return time.Second / time.Duration(hz)
 }

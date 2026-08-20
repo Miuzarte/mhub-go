@@ -10,12 +10,44 @@ import (
 	"unsafe"
 )
 
+// Modifier 是热键修饰键位掩码, 与 RegisterHotkey 组合使用
+type Modifier uint32
+
+// 热键修饰键常量
+const (
+	MOD_NONE    Modifier = 0x0000
+	MOD_ALT     Modifier = 0x0001 // Alt
+	MOD_CONTROL Modifier = 0x0002 // Ctrl
+	MOD_SHIFT   Modifier = 0x0004 // Shift
+	MOD_WIN     Modifier = 0x0008 // Win
+)
+
+// String 输出修饰键名, 组合键用 "+" 连接 (如 "alt+control"), 未知位输出十六进制
+func (m Modifier) String() string {
+	if m == MOD_NONE {
+		return "none"
+	}
+	var parts []string
+	if m&MOD_ALT != 0 {
+		parts = append(parts, "alt")
+	}
+	if m&MOD_CONTROL != 0 {
+		parts = append(parts, "control")
+	}
+	if m&MOD_SHIFT != 0 {
+		parts = append(parts, "shift")
+	}
+	if m&MOD_WIN != 0 {
+		parts = append(parts, "win")
+	}
+	if len(parts) == 0 {
+		return fmt.Sprintf("modifier(0x%X)", uint32(m))
+	}
+	return strings.Join(parts, "+")
+}
+
 // Windows 热键常量
 const (
-	modAlt       = 0x0001
-	modControl   = 0x0002
-	modShift     = 0x0004
-	modWin       = 0x0008
 	modNoRepeat  = 0x4000
 	wmHotkey     = 0x0312
 	hwndMessage  = ^uintptr(2)
@@ -25,6 +57,11 @@ const (
 	cwUseDefault = 0x80000000
 	pmRemove     = 0x0001
 )
+
+// hotkeyMods 把 Modifier 掩码转成 Windows RegisterHotKey 修饰键位 (含 MOD_NOREPEAT)
+func hotkeyMods(mods Modifier) uint32 {
+	return uint32(mods) | modNoRepeat
+}
 
 var (
 	user32Hotkey    = syscall.MustLoadDLL("user32.dll")
@@ -202,42 +239,4 @@ func (r *Runtime) handleHotkey(id int) {
 	default:
 		r.log.Debug().Int("id", id).Msg("hotkey callback queue full, dropping")
 	}
-}
-
-// parseHotkeyCombo 解析 "alt+up" 形式的组合键
-// 返回修饰键位与虚拟键码
-func parseHotkeyCombo(combo string) (uint32, uint16, error) {
-	parts := strings.Split(strings.ToLower(strings.TrimSpace(combo)), "+")
-	if len(parts) < 2 {
-		return 0, 0, syscall.EINVAL
-	}
-	var mods uint32
-	var vk uint16
-	for i, p := range parts {
-		p = strings.TrimSpace(p)
-		if i == len(parts)-1 {
-			kc, ok := resolveKey(p)
-			if !ok {
-				return 0, 0, syscall.EINVAL
-			}
-			vk = kc.vk
-			continue
-		}
-		switch p {
-		case "alt", "lalt", "ralt":
-			mods |= modAlt
-		case "ctrl", "control", "lctrl", "rctrl":
-			mods |= modControl
-		case "shift", "lshift", "rshift":
-			mods |= modShift
-		case "win", "lwin", "rwin", "lgui", "rgui":
-			mods |= modWin
-		default:
-			return 0, 0, syscall.EINVAL
-		}
-	}
-	if vk == 0 {
-		return 0, 0, syscall.EINVAL
-	}
-	return mods | modNoRepeat, vk, nil
 }

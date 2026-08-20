@@ -1,20 +1,9 @@
 package mhub
 
-import (
-	"fmt"
-	"reflect"
-	"strings"
-)
-
-// PressKey 模拟按下按键, 接受 G Hub 键名或数字 scancode (附录 A 原始值),
-// 支持一次多个键
-func (r *Runtime) PressKey(keys ...any) error {
+// PressKey 模拟按下按键 (Windows 虚拟键码), 支持一次多个键
+func (r *Runtime) PressKey(keys ...KeyCode) error {
 	for _, k := range keys {
-		kc, ok := keyArg(k)
-		if !ok {
-			return fmt.Errorf("mhub: invalid key %v", k)
-		}
-		if err := r.injector.KeyScan(kc.scan, false); err != nil {
+		if err := r.injector.KeyVK(uint16(k), false); err != nil {
 			return err
 		}
 	}
@@ -22,13 +11,9 @@ func (r *Runtime) PressKey(keys ...any) error {
 }
 
 // ReleaseKey 模拟松开按键, 参数同 PressKey
-func (r *Runtime) ReleaseKey(keys ...any) error {
+func (r *Runtime) ReleaseKey(keys ...KeyCode) error {
 	for _, k := range keys {
-		kc, ok := keyArg(k)
-		if !ok {
-			return fmt.Errorf("mhub: invalid key %v", k)
-		}
-		if err := r.injector.KeyScan(kc.scan, true); err != nil {
+		if err := r.injector.KeyVK(uint16(k), true); err != nil {
 			return err
 		}
 	}
@@ -36,91 +21,35 @@ func (r *Runtime) ReleaseKey(keys ...any) error {
 }
 
 // PressAndReleaseKey 对每个按键执行按下+松开, 参数同 PressKey
-func (r *Runtime) PressAndReleaseKey(keys ...any) error {
+func (r *Runtime) PressAndReleaseKey(keys ...KeyCode) error {
 	for _, k := range keys {
-		kc, ok := keyArg(k)
-		if !ok {
-			return fmt.Errorf("mhub: invalid key %v", k)
-		}
-		if err := r.injector.KeyScan(kc.scan, false); err != nil {
+		if err := r.injector.KeyVK(uint16(k), false); err != nil {
 			return err
 		}
-		if err := r.injector.KeyScan(kc.scan, true); err != nil {
+		if err := r.injector.KeyVK(uint16(k), true); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// PressKeyCode 按 Windows 虚拟键码 (VK) 模拟按下, 补充键名表外的按键
-func (r *Runtime) PressKeyCode(vk int) error {
-	return r.injector.KeyVK(uint16(vk), false)
+// IsModifierPressed 查询修饰键是否按下, 参数为虚拟键码
+//
+// 可传具体键码 VK_LSHIFT/VK_RSHIFT/VK_LCONTROL/VK_RCONTROL/VK_LMENU/VK_RMENU;
+// 传通用 VK_SHIFT/VK_CONTROL/VK_MENU 时检查任一侧 (与 GetAsyncKeyState 语义一致)
+func (r *Runtime) IsModifierPressed(vk KeyCode) bool {
+	switch vk {
+	case VK_SHIFT:
+		return r.keys.Down(uint16(VK_LSHIFT)) || r.keys.Down(uint16(VK_RSHIFT))
+	case VK_CONTROL:
+		return r.keys.Down(uint16(VK_LCONTROL)) || r.keys.Down(uint16(VK_RCONTROL))
+	case VK_MENU:
+		return r.keys.Down(uint16(VK_LMENU)) || r.keys.Down(uint16(VK_RMENU))
+	}
+	return r.keys.Down(uint16(vk))
 }
 
-// ReleaseKeyCode 按 Windows 虚拟键码模拟松开
-func (r *Runtime) ReleaseKeyCode(vk int) error {
-	return r.injector.KeyVK(uint16(vk), true)
-}
-
-// IsModifierPressed 查询修饰键状态, 支持 lshift/rshift/lctrl/rctrl/lalt/ralt
-// 及通用 shift/ctrl/alt
-func (r *Runtime) IsModifierPressed(name string) bool {
-	vks, ok := modifierVK[strings.ToLower(strings.TrimSpace(name))]
-	if !ok {
-		return false
-	}
-	for _, vk := range vks {
-		if r.keys.Down(vk) {
-			return true
-		}
-	}
-	return false
-}
-
-// IsKeyLockOn 查询锁定键状态, 支持 numlock/capslock/scrolllock
-func (r *Runtime) IsKeyLockOn(name string) bool {
-	vk, ok := lockVK[strings.ToLower(strings.TrimSpace(name))]
-	if !ok {
-		return false
-	}
-	return r.lockOn(vk)
-}
-
-// keyArg 把脚本传入的键参数解析为键码: 字符串走键名表, 数字走 scancode
-func keyArg(v any) (keyCode, bool) {
-	switch k := v.(type) {
-	case string:
-		return resolveKey(k)
-	case int:
-		if k < 0 || k > 0x1FF {
-			return keyCode{}, false
-		}
-		return keyCode{scan: uint16(k)}, true
-	case int64:
-		if k < 0 || k > 0x1FF {
-			return keyCode{}, false
-		}
-		return keyCode{scan: uint16(k)}, true
-	case uint64:
-		if k > 0x1FF {
-			return keyCode{}, false
-		}
-		return keyCode{scan: uint16(k)}, true
-	}
-	rv := reflect.ValueOf(v)
-	switch rv.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32:
-		n := rv.Int()
-		if n < 0 || n > 0x1FF {
-			return keyCode{}, false
-		}
-		return keyCode{scan: uint16(n)}, true
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32:
-		n := rv.Uint()
-		if n > 0x1FF {
-			return keyCode{}, false
-		}
-		return keyCode{scan: uint16(n)}, true
-	}
-	return keyCode{}, false
+// IsKeyLockOn 查询锁定键状态, 参数为虚拟键码 (VK_NUMLOCK/VK_CAPITAL/VK_SCROLL)
+func (r *Runtime) IsKeyLockOn(vk KeyCode) bool {
+	return r.lockOn(uint16(vk))
 }

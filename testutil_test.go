@@ -88,10 +88,10 @@ func newFakeKeyState() *fakeKeyState {
 	return &fakeKeyState{states: map[uint16]bool{}, locks: map[uint16]bool{}}
 }
 
-func (f *fakeKeyState) set(vk uint16, down bool) {
+func (f *fakeKeyState) set(vk KeyCode, down bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.states[vk] = down
+	f.states[uint16(vk)] = down
 }
 
 func (f *fakeKeyState) Down(vk uint16) bool {

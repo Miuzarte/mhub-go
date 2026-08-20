@@ -45,16 +45,16 @@ type Options struct {
 	// 默认全局 Runtime 被 Close() 时会用相同 Options 重新创建一个,
 	// 保证脚本 API (Sleep/RegisterMacro 等) 始终有可用的 Runtime
 	DisableAutoRecreate bool
-	// PollInterval 标准鼠标按钮轮询间隔 (默认 4ms, 约 250Hz)
+	// PollInterval 标准鼠标按钮轮询间隔 (默认 defaultPollInterval, 约 250Hz)
 	PollInterval time.Duration
-	// Tickrate 标准鼠标按钮轮询频率 (Hz, 默认 250)
-	// 设置了 Tickrate 时优先于 PollInterval
+	// Tickrate 标准鼠标按钮轮询频率 (Hz, 默认 defaultTickrate)
+	// 设置了 Tickrate 时优先于 PollInterval; 无上限, 越高 CPU 占用越大
 	Tickrate int
-	// FocusInterval 前台窗口检测间隔 (默认 200ms)
+	// FocusInterval 前台窗口检测间隔 (默认 defaultFocusInterval)
 	FocusInterval time.Duration
-	// Debounce 文件变更防抖窗口 (默认 300ms)
+	// Debounce 文件变更防抖窗口 (默认 defaultDebounce)
 	Debounce time.Duration
-	// MacroStopTimeout 重载时等待宏 goroutine 退出的超时 (默认 1s)
+	// MacroStopTimeout 重载时等待宏 goroutine 退出的超时 (默认 defaultMacroStopTimeout)
 	MacroStopTimeout time.Duration
 
 	// NewLoader 创建加载器 (默认 Yaegi 解释器)
@@ -161,29 +161,26 @@ func newRuntime(opts Options, registerGlobal bool) (*Runtime, error) {
 		opts.ConfigFile = filepath.Join(opts.RootDir, "config.json")
 	}
 	if opts.PollInterval == 0 {
-		opts.PollInterval = 4 * time.Millisecond
+		opts.PollInterval = defaultPollInterval
 	}
-	tickrateHz := 250
+	tickrateHz := defaultTickrate
 	if opts.Tickrate > 0 {
 		tickrateHz = opts.Tickrate
 		opts.PollInterval = time.Second / time.Duration(tickrateHz)
 	} else {
 		tickrateHz = int(time.Second / opts.PollInterval)
 	}
-	if tickrateHz < 1 {
-		tickrateHz = 1
-	}
-	if tickrateHz > 2000 {
-		tickrateHz = 2000
+	if tickrateHz < minTickrate {
+		tickrateHz = minTickrate
 	}
 	if opts.FocusInterval == 0 {
-		opts.FocusInterval = 200 * time.Millisecond
+		opts.FocusInterval = defaultFocusInterval
 	}
 	if opts.Debounce == 0 {
-		opts.Debounce = 300 * time.Millisecond
+		opts.Debounce = defaultDebounce
 	}
 	if opts.MacroStopTimeout == 0 {
-		opts.MacroStopTimeout = time.Second
+		opts.MacroStopTimeout = defaultMacroStopTimeout
 	}
 	if opts.LogOutput == nil {
 		opts.LogOutput = os.Stdout
@@ -418,23 +415,23 @@ type hotkeyEntry struct {
 	source logSource
 }
 
-// RegisterHotkey 注册一个系统热键 (如 "alt+up"), 按下时调用 fn
+// RegisterHotkey 注册一个系统热键 (修饰键 + 虚拟键码), 按下时调用 fn
+// 例如 RegisterHotkey(MOD_ALT, VK_UP, fn) 注册 Alt+Up
 // 热键由脚本激活时注册, 脚本停用时自动注销
-func (r *Runtime) RegisterHotkey(combo string, fn func()) error {
-	return r.registerHotkey(logSource{}, combo, fn)
+func (r *Runtime) RegisterHotkey(mods Modifier, key KeyCode, fn func()) error {
+	return r.registerHotkey(logSource{}, mods, key, fn)
 }
 
 // registerHotkey 记录注册来源的热键注册, 供脚本解释器绑定版本调用
-func (r *Runtime) registerHotkey(src logSource, combo string, fn func()) error {
-	if combo == "" {
-		return errors.New("mhub: hotkey combo is empty")
+func (r *Runtime) registerHotkey(src logSource, mods Modifier, key KeyCode, fn func()) error {
+	if mods == 0 {
+		return errors.New("mhub: hotkey requires at least one modifier")
+	}
+	if key == 0 {
+		return errors.New("mhub: hotkey key is 0")
 	}
 	if fn == nil {
-		return fmt.Errorf("mhub: hotkey %q has nil callback", combo)
-	}
-	mods, vk, err := parseHotkeyCombo(combo)
-	if err != nil {
-		return fmt.Errorf("mhub: parse hotkey %q: %w", combo, err)
+		return errors.New("mhub: hotkey has nil callback")
 	}
 
 	r.hotkeyMu.Lock()
@@ -461,7 +458,7 @@ func (r *Runtime) registerHotkey(src logSource, combo string, fn func()) error {
 	r.hotkeys[id] = hotkeyEntry{fn: fn, source: src}
 	r.hotkeyMu.Unlock()
 
-	req := hotkeyMsg{reg: true, id: id, mods: mods, vk: vk, done: make(chan error, 1)}
+	req := hotkeyMsg{reg: true, id: id, mods: hotkeyMods(mods), vk: uint16(key), done: make(chan error, 1)}
 	select {
 	case r.hotkeyRegCh <- req:
 	case <-r.ctx.Done():
@@ -473,13 +470,13 @@ func (r *Runtime) registerHotkey(src logSource, combo string, fn func()) error {
 			r.hotkeyMu.Lock()
 			delete(r.hotkeys, id)
 			r.hotkeyMu.Unlock()
-			return fmt.Errorf("mhub: register hotkey %q: %w", combo, err)
+			return fmt.Errorf("mhub: register hotkey: %w", err)
 		}
-	case <-time.After(3 * time.Second):
+	case <-time.After(hotkeyPumpTimeout):
 		r.hotkeyMu.Lock()
 		delete(r.hotkeys, id)
 		r.hotkeyMu.Unlock()
-		return fmt.Errorf("mhub: register hotkey %q: pump not responding", combo)
+		return errors.New("mhub: register hotkey: pump not responding")
 	}
 	return nil
 }
@@ -501,7 +498,7 @@ func (r *Runtime) removeHotkeysBySource(src logSource) {
 		case r.hotkeyRegCh <- req:
 			select {
 			case <-req.done:
-			case <-time.After(3 * time.Second):
+			case <-time.After(hotkeyPumpTimeout):
 			}
 		case <-r.ctx.Done():
 			return
@@ -524,7 +521,7 @@ func (r *Runtime) closeHotkeys() {
 		case r.hotkeyRegCh <- req:
 			select {
 			case <-req.done:
-			case <-time.After(3 * time.Second):
+			case <-time.After(hotkeyPumpTimeout):
 			}
 		default:
 		}

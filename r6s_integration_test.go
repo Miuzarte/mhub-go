@@ -126,7 +126,7 @@ func TestR6SHotkeyRegisterInInit(t *testing.T) {
 	n := len(r.hotkeys)
 	r.hotkeyMu.Unlock()
 	if n != 4 {
-		t.Fatalf("hotkeys after Init = %d, want 4 (alt+up/down/left/right)", n)
+		t.Fatalf("hotkeys after Init = %d, want 4 (Alt+Up/Down/Left/Right)", n)
 	}
 }
 
@@ -158,7 +158,7 @@ func TestR6SSemiAutoIntegration(t *testing.T) {
 func TestR6SSemiAutoReleaseLeftOnStop(t *testing.T) {
 	// 可控按键状态: 右键按下, 让宏进入连点分支
 	ks := newFakeKeyState()
-	ks.set(vkRBUTTON, true)
+	ks.set(VK_RBUTTON, true)
 
 	r, inj := newR6STestRuntime(t, nil)
 	// 覆盖 KeyState: newR6STestRuntime 未设 KeyState, 直接替换

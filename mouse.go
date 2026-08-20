@@ -5,6 +5,9 @@ import (
 	"time"
 )
 
+// standardButtonVK 是标准鼠标按钮 1..5 对应的虚拟键码
+var standardButtonVK = [6]uint16{0, uint16(VK_LBUTTON), uint16(VK_RBUTTON), uint16(VK_MBUTTON), uint16(VK_XBUTTON1), uint16(VK_XBUTTON2)}
+
 // EnablePrimaryMouseButtonEvents 控制是否向 OnEvent 派发鼠标按钮 1/2
 // 的按下/抬起事件 (默认关闭, 与 G Hub 一致)
 func (r *Runtime) EnablePrimaryMouseButtonEvents(enable bool) {
@@ -82,7 +85,7 @@ func clampNorm(v, size int) int {
 	return n
 }
 
-// pollLoop 以 250Hz 轮询标准鼠标按钮 1..5 的边沿
+// pollLoop 以当前 tickrate (默认 250Hz) 轮询标准鼠标按钮 1..5 的边沿
 func (r *Runtime) pollLoop() {
 	for {
 		timer := time.NewTimer(r.currentPollInterval())
@@ -118,10 +121,10 @@ func (r *Runtime) pollButtons() {
 }
 
 // lockKeyOrder 与 lockBits 的位序一致
-var lockKeyOrder = [3]uint16{vkCAPITAL, vkNUMLOCK, vkSCROLL}
+var lockKeyOrder = [3]uint16{uint16(VK_CAPITAL), uint16(VK_NUMLOCK), uint16(VK_SCROLL)}
 
 // initLockBits 用 GetKeyState 的当前值初始化软件锁键状态,
-// 之后由 trackLockKeys 在 250Hz 轮询里跟踪物理按键边沿
+// 之后由 trackLockKeys 在轮询循环里跟踪物理按键边沿
 func (r *Runtime) initLockBits() {
 	var bits uint32
 	r.pollMu.Lock()

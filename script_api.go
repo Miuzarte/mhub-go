@@ -200,8 +200,8 @@ func GetMousePosition() (x, y int, err error) {
 
 // ---- 键盘 ----
 
-// PressKey 按下按键 (键名或 scancode)
-func PressKey(keys ...any) error {
+// PressKey 按下按键 (Windows 虚拟键码, 见 VK_* 常量), 支持一次多个键
+func PressKey(keys ...KeyCode) error {
 	r := apiRuntime()
 	if r == nil {
 		return ErrNoDefaultRuntime
@@ -209,8 +209,8 @@ func PressKey(keys ...any) error {
 	return r.PressKey(keys...)
 }
 
-// ReleaseKey 松开按键 (键名或 scancode)
-func ReleaseKey(keys ...any) error {
+// ReleaseKey 松开按键 (Windows 虚拟键码)
+func ReleaseKey(keys ...KeyCode) error {
 	r := apiRuntime()
 	if r == nil {
 		return ErrNoDefaultRuntime
@@ -218,8 +218,8 @@ func ReleaseKey(keys ...any) error {
 	return r.ReleaseKey(keys...)
 }
 
-// PressAndReleaseKey 点击按键 (键名或 scancode)
-func PressAndReleaseKey(keys ...any) error {
+// PressAndReleaseKey 点击按键 (Windows 虚拟键码)
+func PressAndReleaseKey(keys ...KeyCode) error {
 	r := apiRuntime()
 	if r == nil {
 		return ErrNoDefaultRuntime
@@ -227,36 +227,19 @@ func PressAndReleaseKey(keys ...any) error {
 	return r.PressAndReleaseKey(keys...)
 }
 
-// PressKeyCode 按下虚拟键码
-func PressKeyCode(vk int) error {
-	r := apiRuntime()
-	if r == nil {
-		return ErrNoDefaultRuntime
-	}
-	return r.PressKeyCode(vk)
-}
-
-// ReleaseKeyCode 松开虚拟键码
-func ReleaseKeyCode(vk int) error {
-	r := apiRuntime()
-	if r == nil {
-		return ErrNoDefaultRuntime
-	}
-	return r.ReleaseKeyCode(vk)
-}
-
-// IsModifierPressed 查询修饰键是否按下
-func IsModifierPressed(name string) bool {
+// IsModifierPressed 查询修饰键是否按下, 参数为虚拟键码
+// (VK_LSHIFT/VK_RSHIFT/VK_LCONTROL/...; 通用 VK_SHIFT/VK_CONTROL/VK_MENU 检查任一侧)
+func IsModifierPressed(vk KeyCode) bool {
 	if r := apiRuntime(); r != nil {
-		return r.IsModifierPressed(name)
+		return r.IsModifierPressed(vk)
 	}
 	return false
 }
 
-// IsKeyLockOn 查询锁定键状态
-func IsKeyLockOn(name string) bool {
+// IsKeyLockOn 查询锁定键状态, 参数为虚拟键码 (VK_NUMLOCK/VK_CAPITAL/VK_SCROLL)
+func IsKeyLockOn(vk KeyCode) bool {
 	if r := apiRuntime(); r != nil {
-		return r.IsKeyLockOn(name)
+		return r.IsKeyLockOn(vk)
 	}
 	return false
 }
@@ -272,13 +255,14 @@ func RegisterMacro(name string, fn func(ctx context.Context)) error {
 	return r.RegisterMacro(name, fn)
 }
 
-// RegisterHotkey 注册系统热键 (如 "alt+up"), 按下时调用 fn
-func RegisterHotkey(combo string, fn func()) error {
+// RegisterHotkey 注册系统热键, 如 RegisterHotkey(MOD_ALT, VK_UP, fn) 注册 Alt+Up;
+// 按下时调用 fn, 脚本停用时自动注销
+func RegisterHotkey(mods Modifier, key KeyCode, fn func()) error {
 	r := apiRuntime()
 	if r == nil {
 		return ErrNoDefaultRuntime
 	}
-	return r.RegisterHotkey(combo, fn)
+	return r.RegisterHotkey(mods, key, fn)
 }
 
 // StartMacro 启动宏

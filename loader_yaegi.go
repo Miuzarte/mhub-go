@@ -81,8 +81,8 @@ func (l *yaegiLoader) bindSourceSymbols(r *Runtime, syms map[string]map[string]r
 		}
 		return r.registerMacro(regSrc, macroName, fn)
 	})
-	pkg["RegisterHotkey"] = reflect.ValueOf(func(combo string, fn func()) error {
-		return r.registerHotkey(src, combo, fn)
+	pkg["RegisterHotkey"] = reflect.ValueOf(func(mods Modifier, key KeyCode, fn func()) error {
+		return r.registerHotkey(src, mods, key, fn)
 	})
 }
 
