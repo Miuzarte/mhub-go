@@ -216,8 +216,8 @@ func TestExamplesUseDotImport(t *testing.T) {
 		t.Fatalf("Init: %v", err)
 	}
 
-	if err := loader.LoadMacro(filepath.Join("examples", "macros", "quickleft.go"), r); err != nil {
-		t.Fatalf("LoadMacro examples/macros/quickleft.go: %v", err)
+	if err := loader.LoadMacro(filepath.Join("examples", "macros", "quickclicker.go"), r); err != nil {
+		t.Fatalf("LoadMacro examples/macros/quickclicker.go: %v", err)
 	}
 
 	// 狙击键一 (G8, 逻辑键号=10) 按下启动 QuickLeft, 松开停止
@@ -240,8 +240,8 @@ func TestExampleQuickLeftPanicTerminates(t *testing.T) {
 	loader := newYaegiLoader(r.logf)
 	defer loader.Close()
 
-	if err := loader.LoadMacro(filepath.Join("examples", "macros", "quickleft.go"), r); err != nil {
-		t.Fatalf("LoadMacro examples/macros/quickleft.go: %v", err)
+	if err := loader.LoadMacro(filepath.Join("examples", "macros", "quickclicker.go"), r); err != nil {
+		t.Fatalf("LoadMacro examples/macros/quickclicker.go: %v", err)
 	}
 	if err := r.StartMacro("QuickLeft"); err != nil {
 		t.Fatalf("StartMacro: %v", err)

@@ -44,7 +44,7 @@ func newR6STestRuntime(t *testing.T, inj Injector) (*Runtime, *fakeInjector) {
 	return r, fi
 }
 
-// loadR6S 加载 r6s 脚本与 quickleft 宏并激活
+// loadR6S 加载 r6s 脚本与 quickclicker 宏并激活
 func loadR6S(t *testing.T, r *Runtime) *ScriptInstance {
 	t.Helper()
 	loader := newYaegiLoader(r.logf)
@@ -53,7 +53,7 @@ func loadR6S(t *testing.T, r *Runtime) *ScriptInstance {
 	if err != nil {
 		t.Fatalf("LoadScript: %v", err)
 	}
-	if err := loader.LoadMacro(filepath.Join("examples", "macros", "quickleft.go"), r); err != nil {
+	if err := loader.LoadMacro(filepath.Join("examples", "macros", "quickclicker.go"), r); err != nil {
 		t.Fatalf("LoadMacro: %v", err)
 	}
 	if err := r.activateForTest(si); err != nil {

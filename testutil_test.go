@@ -210,6 +210,8 @@ func newTestRuntime(t *testing.T, opts Options) *Runtime {
 	}
 	// 测试关闭全局 Runtime 自动重建, 避免 Close 后残留后台运行时
 	opts.DisableAutoRecreate = true
+	// 测试不安装真实 WH_MOUSE_LL 钩子 (全局钩子会拦截开发机鼠标); 按钮事件用 dispatchMouseButton 驱动
+	opts.DisableMouseHook = true
 	opts.LogOutput = io.Discard
 	if opts.PollInterval == 0 {
 		opts.PollInterval = 2 * time.Millisecond

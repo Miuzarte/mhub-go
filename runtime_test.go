@@ -141,8 +141,7 @@ func TestMouseButtonEventDispatch(t *testing.T) {
 	dir := t.TempDir()
 	logPath := filepath.Join(dir, "events.log")
 	writeLoggingScript(t, dir, "demo", logPath)
-	ks := newFakeKeyState()
-	newTestRuntime(t, Options{RootDir: dir, KeyState: ks})
+	r := newTestRuntime(t, Options{RootDir: dir})
 
 	waitFor(t, 3*time.Second, "PROFILE_ACTIVATED", func() bool {
 		return strings.Contains(readLog(t, logPath), "PROFILE_ACTIVATED")
@@ -151,11 +150,12 @@ func TestMouseButtonEventDispatch(t *testing.T) {
 		return strings.Contains(readLog(t, logPath), "INIT")
 	})
 
-	ks.set(VK_LBUTTON, true)
+	// 事件驱动路径: 模拟 WH_MOUSE_LL 钩子回调
+	r.dispatchMouseButton(1, true)
 	waitFor(t, 3*time.Second, "left press event", func() bool {
 		return strings.Contains(readLog(t, logPath), "MOUSE_BUTTON_PRESSED 1 mouse")
 	})
-	ks.set(VK_LBUTTON, false)
+	r.dispatchMouseButton(1, false)
 	waitFor(t, 3*time.Second, "left release event", func() bool {
 		return strings.Contains(readLog(t, logPath), "MOUSE_BUTTON_RELEASED 1 mouse")
 	})
@@ -189,21 +189,20 @@ func (s *Script) OnEvent(event mhub.Event, arg int, family mhub.Family) {
 	f.Close()
 }
 `)
-	ks := newFakeKeyState()
-	r := newTestRuntime(t, Options{RootDir: dir, KeyState: ks})
+	r := newTestRuntime(t, Options{RootDir: dir})
 	waitFor(t, 3*time.Second, "activated", func() bool {
 		return strings.Contains(readLog(t, logPath), "PROFILE_ACTIVATED")
 	})
 
-	ks.set(VK_RBUTTON, true)
-	ks.set(VK_RBUTTON, false)
+	r.dispatchMouseButton(2, true)
+	r.dispatchMouseButton(2, false)
 	time.Sleep(50 * time.Millisecond)
 	if strings.Contains(readLog(t, logPath), "MOUSE_BUTTON") {
 		t.Fatal("button events must be gated before EnablePrimaryMouseButtonEvents")
 	}
 
 	r.EnablePrimaryMouseButtonEvents(true)
-	ks.set(VK_RBUTTON, true)
+	r.dispatchMouseButton(2, true)
 	waitFor(t, 3*time.Second, "right press after enable", func() bool {
 		return strings.Contains(readLog(t, logPath), "MOUSE_BUTTON_PRESSED 2")
 	})

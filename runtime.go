@@ -45,10 +45,11 @@ type Options struct {
 	// 默认全局 Runtime 被 Close() 时会用相同 Options 重新创建一个,
 	// 保证脚本 API (Sleep/RegisterMacro 等) 始终有可用的 Runtime
 	DisableAutoRecreate bool
-	// PollInterval 标准鼠标按钮轮询间隔 (默认 defaultPollInterval, 约 250Hz)
+	// PollInterval 锁键状态跟踪轮询间隔 (默认 defaultPollInterval, 约 250Hz)
 	PollInterval time.Duration
-	// Tickrate 标准鼠标按钮轮询频率 (Hz, 默认 defaultTickrate)
+	// Tickrate 锁键状态跟踪轮询频率 (Hz, 默认 defaultTickrate)
 	// 设置了 Tickrate 时优先于 PollInterval; 无上限, 越高 CPU 占用越大
+	// 标准鼠标按钮已事件驱动 (WH_MOUSE_LL), 不受 tickrate 影响
 	Tickrate int
 	// FocusInterval 前台窗口检测间隔 (默认 defaultFocusInterval)
 	FocusInterval time.Duration
@@ -56,6 +57,8 @@ type Options struct {
 	Debounce time.Duration
 	// MacroStopTimeout 重载时等待宏 goroutine 退出的超时 (默认 defaultMacroStopTimeout)
 	MacroStopTimeout time.Duration
+	// DisableMouseHook 关闭 WH_MOUSE_LL 低级鼠标钩子 (测试用; 关闭后标准按钮 1..5 无事件)
+	DisableMouseHook bool
 
 	// NewLoader 创建加载器 (默认 Yaegi 解释器)
 	NewLoader LoaderFactory
@@ -121,8 +124,6 @@ type Runtime struct {
 
 	devicesMu sync.Mutex
 	devices   map[string]DeviceExtension
-
-	buttonPrev [6]bool
 
 	watcherMu sync.Mutex
 	watcher   *fsnotifyWatcher
@@ -247,6 +248,8 @@ func newRuntime(opts Options, registerGlobal bool) (*Runtime, error) {
 	}
 	// 热键消息泵先启动, 脚本 Init 里 RegisterHotkey 才能注册成功
 	r.startHotkeyPump()
+	// 鼠标低级钩子: 事件驱动标准按钮 1..5 (失败仅影响按钮事件, 不阻断启动)
+	r.startMouseHook()
 	if err := r.reloadLocked(); err != nil {
 		globalMu.Lock()
 		if globalRT == r {
@@ -269,7 +272,7 @@ func (r *Runtime) startBackground() {
 	}
 	go r.eventLoop()
 	if r.opts.PollInterval > 0 {
-		go r.pollLoop()
+		go r.lockPollLoop()
 	}
 	go r.focusLoop()
 	if !r.opts.DisableDeviceExtensions {
@@ -650,9 +653,6 @@ func (r *Runtime) stopScriptLocked() {
 	r.active = nil
 	r.activeName = ""
 	r.pollMu.Lock()
-	for i := range r.buttonPrev {
-		r.buttonPrev[i] = false
-	}
 	for i := range r.lockPrev {
 		r.lockPrev[i] = r.keys.Down(lockKeyOrder[i])
 	}

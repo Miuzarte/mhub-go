@@ -85,8 +85,9 @@ func clampNorm(v, size int) int {
 	return n
 }
 
-// pollLoop 以当前 tickrate (默认 250Hz) 轮询标准鼠标按钮 1..5 的边沿
-func (r *Runtime) pollLoop() {
+// lockPollLoop 以当前 tickrate (默认 250Hz) 轮询锁键 (Caps/Num/Scroll) 的边沿
+// 标准鼠标按钮 1..5 已由 WH_MOUSE_LL 钩子事件驱动 (见 mouse_hook_windows.go), 不再轮询
+func (r *Runtime) lockPollLoop() {
 	for {
 		timer := time.NewTimer(r.currentPollInterval())
 		select {
@@ -94,30 +95,9 @@ func (r *Runtime) pollLoop() {
 			timer.Stop()
 			return
 		case <-timer.C:
-			r.pollButtons()
+			r.trackLockKeys()
 		}
 	}
-}
-
-func (r *Runtime) pollButtons() {
-	r.pollMu.Lock()
-	defer r.pollMu.Unlock()
-	for b := 1; b <= 5; b++ {
-		down := r.keys.Down(standardButtonVK[b])
-		if down == r.buttonPrev[b] {
-			continue
-		}
-		r.buttonPrev[b] = down
-		if b <= 2 && !r.primaryEvents.Load() {
-			continue
-		}
-		if down {
-			r.dispatchEvent(EVENT_MOUSE_BUTTON_PRESSED, b, FAMILY_MOUSE)
-		} else {
-			r.dispatchEvent(EVENT_MOUSE_BUTTON_RELEASED, b, FAMILY_MOUSE)
-		}
-	}
-	r.trackLockKeys()
 }
 
 // lockKeyOrder 与 lockBits 的位序一致

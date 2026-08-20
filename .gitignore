@@ -4,5 +4,5 @@ AGENTS.md
 dist/
 schema/
 
-macros/
-scripts/
+# macros/
+# scripts/

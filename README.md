@@ -33,7 +33,7 @@ go build -tags logi ./cmd/mhub
 `dist\logi\mhub.exe`（只带罗技扩展），后续新增 `razer` 变体只需在
 `cmd\mhub\device_razer.go` 写 `//go:build razer` 的空白导入。
 
-把 `examples\scripts\r6s.go` 复制到 `scripts\`，把 `examples\macros\quickleft.go` 复制到
+把 `examples\scripts\r6s.go` 复制到 `scripts\`，把 `examples\macros\quickclicker.go` 复制到
 `macros\` 后，运行时会自动加载 `scripts/` 下全部脚本；之后修改文件即触发热重载。
 
 ## 作为库使用（嵌入 GoCVStreamer 等宿主程序）
@@ -222,13 +222,14 @@ func init() {
 | 热键 | `RegisterHotkey(mods, key, fn)`：`mods` 用 `MOD_ALT`/`MOD_CONTROL`/`MOD_SHIFT`/`MOD_WIN` 组合，`key` 用 `VK_*` 键码（如 `RegisterHotkey(MOD_ALT, VK_UP, fn)`），脚本停用自动注销 |
 | 宏 | `RegisterMacro`、`StartMacro`、`StopMacro`、`ToggleMacro`、`IsMacroRunning` |
 | 工具 | `Sleep`、`SleepCtx`、`GetRunningTime`、`GetDate`、`OutputLogMessage`（printf 风格）、`OutputDebugMessage`、`ClearLog`、`ZeroLog`、`GetMKeyState`、`SetMKeyState` |
-| 轮询频率 | `GetTickrate`、`SetTickrate(>=1, 无上限)`；脚本/宏可用 `1000/GetTickrate()` 计算 sleep，配置也支持 `"tickrate"` |
+| 轮询频率 | `GetTickrate`、`SetTickrate(>=1, 无上限)`（锁键状态跟踪频率）；脚本/宏可用 `1000/GetTickrate()` 计算 sleep，配置也支持 `"tickrate"` |
 | no-op 镜像 | `OutputLCDMessage`、`ClearLCD`、`SetBacklightColor/Blinking/Timeout`、`SetMouseDPITable/Index`、`SetSteeringWheelProperty`、`SetMouseSpeed/GetMouseSpeed/Increment/Decrement` |
 
-标准鼠标按钮 1..5（左/右/中/后退/前进）以 250Hz 默认轮询 `GetAsyncKeyState` 检测边沿
-（`SetTickrate` 可调，高回报率鼠标可调高以缩短检测窗口，代价是 CPU）；
-侧键事件来自设备扩展（罗技为 0x8110 位图 + 校准映射，见 mhub-logi）。左/右键事件默认不派发，
-需要 `EnablePrimaryMouseButtonEvents(true)` 开启（与 G Hub 一致）。
+标准鼠标按钮 1..5（左/右/中/后退/前进）由 `WH_MOUSE_LL` 低级钩子**事件驱动**（不再轮询，
+按下/松开边沿零丢失，不受 tickrate 影响）；钩子自动过滤注入输入（`LLMHF_INJECTED`），
+脚本自己注入的点击不会回灌 `OnEvent`。`SetTickrate` 只影响锁键（Caps/Num/Scroll）状态跟踪频率。
+侧键事件来自设备扩展（罗技为 0x8110 位图 + 校准映射，见 mhub-logi，本身也是事件流）。
+左/右键事件默认不派发，需要 `EnablePrimaryMouseButtonEvents(true)` 开启（与 G Hub 一致）。
 
 锁键状态（`IsKeyLockOn`）不再依赖 GetKeyState 的线程消息循环：启动时读取一次当前值，
 之后由轮询循环跟踪物理按键边沿自动切换，改脚本/切配置时状态保留。
